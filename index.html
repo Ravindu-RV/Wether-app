@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather App — No API Key Needed</title>
+  <style>
+    body { font-family: "Poppins", system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: linear-gradient(135deg, #74ebd5, #acb6e5);
+      min-height: 100vh; margin: 0; display:flex; align-items:center; justify-content:center; }
+    .app { background:#fff; width:360px; padding:22px; border-radius:18px;
+      box-shadow:0 12px 24px rgba(0,0,0,.15); text-align:center; }
+    h2{ margin:0 0 12px }
+    .input-row{ display:flex; gap:10px; margin-top:8px }
+    input{ flex:1; padding:10px 12px; border-radius:10px; border:2px solid #e5e7eb; font-size:1rem; }
+    button{ padding:10px 14px; border:none; border-radius:10px; background:#4f46e5; color:#fff; font-weight:600; cursor:pointer }
+    button:hover{ background:#4338ca }
+    .info{ margin-top:16px }
+    .city{ font-weight:700; font-size:1.1rem }
+    .temp{ font-size:2rem; margin:6px 0 }
+    .muted{ color:#6b7280 }
+    .error{ color:#e11d48; margin-top:8px; font-size:.95rem }
+    .row{ display:flex; gap:12px; justify-content:center; align-items:center }
+    .pill{ background:#f3f4f6; padding:6px 10px; border-radius:999px; font-size:.9rem }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <center><img src ='https://i.pinimg.com/originals/68/85/c4/6885c4b9f5e11a405c94f2ab0192fa9c.gif' width="300px"</center>
+    <h2> Weather App</h2>
+    <div class="input-row">
+      <input id="cityInput" placeholder="Enter city" />
+      <button id="searchBtn">Search</button>
+    </div>
+    <div id="error" class="error"></div>
+    <div id="result" class="info"></div>
+   <p class="muted" style="margin-top:12px"></p>
+  </div>
+
+  <script>
+    // Uses Open‑Meteo (free, no API key). Steps:
+    // 1) Geocode city -> lat/lon  2) Fetch current weather
+
+    const cityInput = document.getElementById('cityInput');
+    const searchBtn = document.getElementById('searchBtn');
+    const resultEl = document.getElementById('result');
+    const errorEl = document.getElementById('error');
+
+    searchBtn.addEventListener('click', getWeather);
+    cityInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') getWeather(); });
+
+    async function getWeather(){
+      const city = cityInput.value.trim();
+      resultEl.innerHTML = ''; errorEl.textContent = '';
+      if(!city){ errorEl.textContent = '⚠ Please enter a city name!'; return; }
+      try{
+        const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`);
+        if(!geoRes.ok) throw new Error('Geocoding failed');
+        const geo = await geoRes.json();
+        if(!geo.results || geo.results.length===0){ throw new Error('City not found'); }
+        const place = geo.results[0];
+        const { latitude, longitude, name, country_code, admin1 } = place;
+
+        const wxRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
+        if(!wxRes.ok) throw new Error('Weather fetch failed');
+        const wx = await wxRes.json();
+        const cur = wx.current_weather;
+
+        const desc = codeToDescription(cur.weathercode);
+        const emoji = codeToEmoji(cur.weathercode);
+
+        resultEl.innerHTML = `
+          <div class="city">${name}${admin1?`, ${admin1}`:''}, ${country_code}</div>
+          <div class="temp">${emoji} ${cur.temperature.toFixed(0)}°C</div>
+          <div class="muted">${desc}</div>
+          <div class="row" style="margin-top:8px">
+            <span class="pill">💨 ${cur.windspeed} km/h</span>
+            <span class="pill">🧭 ${cur.winddirection}°</span>
+          </div>`;
+      }catch(err){
+        console.error(err);
+        errorEl.textContent = '❌ City not found or network error.';
+      }
+    }
+
+    function codeToDescription(code){
+      const map = {
+        0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',
+        45:'Fog',48:'Depositing rime fog',
+        51:'Light drizzle',53:'Moderate drizzle',55:'Dense drizzle',
+        56:'Light freezing drizzle',57:'Dense freezing drizzle',
+        61:'Slight rain',63:'Moderate rain',65:'Heavy rain',
+        66:'Light freezing rain',67:'Heavy freezing rain',
+        71:'Slight snowfall',73:'Moderate snowfall',75:'Heavy snowfall',
+        77:'Snow grains',
+        80:'Slight rain showers',81:'Moderate rain showers',82:'Violent rain showers',
+        85:'Slight snow showers',86:'Heavy snow showers',
+        95:'Thunderstorm',96:'Thunderstorm w/ slight hail',99:'Thunderstorm w/ heavy hail'
+      };
+      return map[code] || 'Weather';
+    }
+
+    function codeToEmoji(code){
+      if([0].includes(code)) return '☀️';
+      if([1,2].includes(code)) return '🌤️';
+      if([3].includes(code)) return '☁️';
+      if([45,48].includes(code)) return '🌫️';
+      if([51,53,55,61,63,65,80,81,82].includes(code)) return '🌧️';
+      if([71,73,75,77,85,86].includes(code)) return '❄️';
+      if([95,96,99].includes(code)) return '⛈️';
+      if([66,67].includes(code)) return '🌧️🧊';
+      return '🌡️';
+    }
+  </script>
+</body>
+</html>
